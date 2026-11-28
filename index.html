@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DDT MIS</title>
+<style>
+:root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#e9eef7;background:#0b0f16;--panel:#121925;--line:#263244;--muted:#8c98aa;--accent:#7c9cff;--danger:#ff6b6b}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#151e30,#0b0f16 55%)}main{max-width:1400px;margin:auto;padding:28px}.top{display:flex;justify-content:space-between;gap:20px;align-items:center;margin-bottom:22px}.brand h1{margin:0;font-size:28px}.brand p{margin:5px 0;color:var(--muted)}.status{padding:9px 13px;border:1px solid var(--line);border-radius:999px;background:#101722;color:#b9c5d8}.controls{display:flex;gap:10px;flex-wrap:wrap}.controls input{min-width:220px}.btn,input{border:1px solid var(--line);border-radius:10px;background:#101722;color:#e9eef7;padding:11px 14px}.btn{cursor:pointer}.btn.primary{background:var(--accent);color:#08101e;border-color:transparent;font-weight:700}.btn.danger{border-color:#6d3030;color:#ffb0b0}.btn:disabled{opacity:.45;cursor:not-allowed}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.panel{background:rgba(18,25,37,.92);border:1px solid var(--line);border-radius:14px;overflow:hidden}.panel h2{font-size:15px;margin:0;padding:15px 17px;border-bottom:1px solid var(--line)}pre{margin:0;padding:18px;white-space:pre-wrap;word-break:break-word;min-height:360px;max-height:620px;overflow:auto;font:13px/1.6 Consolas,monospace}.history{margin-top:16px}.meeting{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}.meeting small{color:var(--muted)}.notice{color:var(--muted);padding:12px 0}@media(max-width:850px){.grid{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<main>
+<section class="top"><div class="brand"><h1>DDT MIS</h1><p>Dual-Transcript Meeting Intelligence System</p></div><div id="status" class="status">Ready</div></section>
+<section class="controls"><input id="title" value="Meeting" maxlength="200" aria-label="Meeting title"><button id="start" class="btn primary">▶ Start Meeting</button><button id="stop" class="btn danger" disabled>■ Stop &amp; Process</button><button id="read" class="btn" disabled>🔊 Read MOM</button><button id="export" class="btn" disabled>⬇ Export</button></section>
+<p id="notice" class="notice">System audio requires Windows Stereo Mix/loopback. Wear earphones for two-party call capture.</p>
+<section class="grid"><div class="panel"><h2>Full Transcript</h2><pre id="transcript">No meeting selected.</pre></div><div class="panel"><h2>Meeting Minutes</h2><pre id="mom">No meeting selected.</pre></div></section>
+<section class="panel history"><h2>Recent Meetings</h2><div id="history"><div class="notice">Loading…</div></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let current=null;
+function setStatus(text){$('status').textContent=text}
+async function api(url,opts={}){const r=await fetch(url,{headers:{'Content-Type':'application/json',...(opts.headers||{})},...opts});if(!r.ok){let d={};try{d=await r.json()}catch{}throw new Error(d.detail||`HTTP ${r.status}`)}return r}
+async function start(){try{const r=await api('/api/meetings/start',{method:'POST',body:JSON.stringify({title:$('title').value})});const d=await r.json();current=d.meeting_id;$('start').disabled=true;$('stop').disabled=false;$('read').disabled=true;$('export').disabled=true;setStatus('Recording');$('notice').textContent=d.system_audio_available?'Recording microphone + system audio.':'Recording microphone; Stereo Mix was not detected.'}catch(e){alert(e.message)}}
+async function stop(){if(!current)return;setStatus('Processing…');$('stop').disabled=true;try{await api(`/api/meetings/${current}/stop`,{method:'POST'});await loadCurrent();setStatus('Complete');$('read').disabled=false;$('export').disabled=false;await loadHistory()}catch(e){alert(e.message);setStatus('Error')}finally{$('start').disabled=false}}
+async function loadCurrent(){if(!current)return;const [t,m]=await Promise.all([api(`/api/meetings/${current}/transcript`),api(`/api/meetings/${current}/mom`)]);$('transcript').textContent=(await t.json()).transcript;$('mom').textContent=(await m.json()).mom}
+async function readMom(){if(!current)return;try{await api(`/api/meetings/${current}/read-mom`,{method:'POST'});setStatus('Reading MOM')}catch(e){alert(e.message)}}
+async function exportMeeting(){if(!current)return;window.location=`/api/meetings/${current}/export`}
+async function selectMeeting(id){try{current=id;await loadCurrent();$('read').disabled=false;$('export').disabled=false;setStatus('Loaded')}catch(e){alert(e.message)}}
+async function deleteMeeting(id){if(!confirm('Delete this meeting and its files?'))return;try{await api(`/api/meetings/${id}`,{method:'DELETE'});if(current===id){current=null;$('transcript').textContent='No meeting selected.';$('mom').textContent='No meeting selected.';$('read').disabled=true;$('export').disabled=true}await loadHistory()}catch(e){alert(e.message)}}
+async function loadHistory(){const d=await (await api('/api/meetings')).json();const h=$('history');if(!d.meetings.length){h.innerHTML='<div class="notice">No saved meetings.</div>';return}h.innerHTML=d.meetings.map(m=>`<div class="meeting"><div><strong>${escapeHtml(m.title)}</strong><br><small>${escapeHtml(m.start_time||'')} · ${Math.round(m.duration_seconds||0)}s</small></div><div class="controls"><button class="btn" onclick="selectMeeting('${m.id}')">Open</button><button class="btn danger" onclick="deleteMeeting('${m.id}')">Delete</button></div></div>`).join('')}
+function escapeHtml(s){return String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
+$('start').onclick=start;$('stop').onclick=stop;$('read').onclick=readMom;$('export').onclick=exportMeeting;loadHistory().catch(e=>setStatus('Backend unavailable'));
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+.env.local
+*.log
+data/*.db
+data/meetings/*
+data/exports/*
+tts_voices/*.onnx
+tts_voices/*.json
+.pytest_cache/

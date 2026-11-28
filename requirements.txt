@@ -1,0 +1,25 @@
+# Core audio
+pyaudio==0.2.14
+numpy>=2.0,<3
+
+# Voice activity detection
+silero-vad==5.1
+
+# Speech-to-text
+faster-whisper==1.2.1
+
+# Speaker diarization
+pyannote.audio==4.0.7
+huggingface-hub==0.30.2
+
+# MOM generation
+Groq
+
+# Local TTS
+piper-tts
+
+# API/UI
+fastapi
+uvicorn
+pydantic
+python-dotenv
